@@ -325,6 +325,12 @@ fn build_craft_view(sheet: &Sheet, selected: bool) -> CraftSheetView {
             (None, vec![sel])
         }
     };
+    use gridcraft_model::SheetViewMode::{Normal, PageBreakPreview, PageLayout};
+    let saved_zoom = |mode| {
+        let remembered = sheet.view_zooms.get(mode);
+        let zoom = if mode == sheet.view && (remembered.is_some() || (mode == Normal && sheet.zoom != 100)) { Some(sheet.zoom) } else { remembered };
+        zoom.filter(|z| (10..=400).contains(z)).map(u32::from)
+    };
     CraftSheetView {
         tab_selected: selected.then_some(true),
         show_grid_lines: (!sheet.show_gridlines).then_some(false),
@@ -335,7 +341,9 @@ fn build_craft_view(sheet: &Sheet, selected: bool) -> CraftSheetView {
         right_to_left: sheet.right_to_left.then_some(true),
         view: (sheet.view != gridcraft_model::SheetViewMode::Normal).then(|| sheet.view.as_str().to_string()),
         zoom_scale: (sheet.zoom != 100 && (10..=400).contains(&sheet.zoom)).then_some(u32::from(sheet.zoom)),
-        zoom_scale_normal: (sheet.zoom != 100 && (10..=400).contains(&sheet.zoom)).then_some(u32::from(sheet.zoom)),
+        zoom_scale_normal: saved_zoom(Normal),
+        zoom_scale_page_layout_view: saved_zoom(PageLayout),
+        zoom_scale_sheet_layout_view: saved_zoom(PageBreakPreview),
         top_left_cell: (sheet.view_top_left != CellRef::default() && sheet.freeze.is_none()).then(|| sheet.view_top_left.a1()),
         workbook_view_id: Some(0),
         pane,
@@ -524,6 +532,7 @@ fn build_sheet_printing<'a>(sheet: &'a Sheet, print: &mut CraftPrint, rels: &mut
     });
     print.setup = Some(CraftPageSetup {
         paper_size: paper_id(&p.paper).filter(|&id| id != 1),
+        cell_comments: p.note_print_mode.map(|mode| mode.id().into()),
         paper_width: (paper_id(&p.paper).is_none()).then(|| gridcraft_model::paper::size_pt(&p.paper).map(|(w, _)| format!("{w}pt"))).flatten(),
         paper_height: (paper_id(&p.paper).is_none()).then(|| gridcraft_model::paper::size_pt(&p.paper).map(|(_, h)| format!("{h}pt"))).flatten(),
         scale: (p.scale != 100 && (10..=400).contains(&p.scale)).then_some(u32::from(p.scale)),
